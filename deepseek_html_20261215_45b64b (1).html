@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10141f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Калькулятор">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="Калькулятор с историей расчётов и голосовыми комментариями">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Калькулятор</title>
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 24px 16px;
+    padding-top: max(24px, env(safe-area-inset-top));
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+    background: radial-gradient(1200px 600px at 15% -10%, #2a3a5c 0%, #10141f 55%, #080a10 100%);
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color: #e8ecf5;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
+    touch-action: manipulation;
+  }
+
+  .calc {
+    width: min(360px, 100%);
+    padding: 20px;
+    border-radius: 28px;
+    background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 30px 70px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.12);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+  .screen {
+    background: rgba(0,0,0,.35);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 20px;
+    padding: 16px 18px;
+    margin-bottom: 18px;
+    text-align: right;
+  }
+  .expression {
+    height: 20px;
+    font-size: 14px;
+    color: #8d97ad;
+    letter-spacing: .5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .result {
+    font-size: 40px;
+    font-weight: 300;
+    line-height: 1.15;
+    letter-spacing: -.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    transition: font-size .12s ease;
+  }
+  .result.error { color: #ff7a7a; font-size: 30px; }
+
+  .keys {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  button {
+    height: 62px;
+    border: none;
+    border-radius: 18px;
+    font: inherit;
+    font-size: 21px;
+    color: #e8ecf5;
+    background: rgba(255,255,255,.07);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+    transition: background .15s, transform .08s, box-shadow .15s, filter .15s;
+  }
+  button:active, button.pressed { transform: scale(.95); background: rgba(255,255,255,.2); }
+  .func { color: #9aa4bb; font-size: 19px; }
+  .op { color: #ffb066; background: rgba(255,159,67,.14); }
+  .op:active, .op.pressed { background: rgba(255,159,67,.36); }
+  .eq {
+    color: #fff;
+    font-weight: 500;
+    background: linear-gradient(135deg, #ff9f43, #ff6b6b);
+    box-shadow: 0 8px 22px rgba(255,107,107,.35);
+  }
+  .eq:active, .eq.pressed { filter: brightness(1.15); transform: scale(.95); }
+
+  .hint { font-size: 12px; color: #5d6a85; text-align: center; }
+
+  @media (hover: hover) {
+    button:hover { background: rgba(255,255,255,.14); }
+    .op:hover { background: rgba(255,159,67,.26); }
+    .eq:hover { filter: brightness(1.08); }
+    .btn-clear:hover { background: rgba(255,107,107,.18); color: #ff9a9a; }
+    .entry-del:hover { background: rgba(255,107,107,.18); color: #ff9a9a; }
+    .entry-result:hover { background: rgba(255,159,67,.12); }
+    .entry-mic:hover { background: rgba(124,200,255,.16); color: #b9e2ff; }
+    .install-btn:hover { filter: brightness(1.08); }
+  }
+
+  .history {
+    width: min(360px, 100%);
+    padding: 16px 18px;
+    border-radius: 28px;
+    background: linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
+    border: 1px solid rgba(255,255,255,.1);
+    box-shadow: 0 24px 55px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.1);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+  .history-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 0 2px;
+  }
+  .history-title {
+    font-size: 14px;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+    color: #9aa4bb;
+  }
+  .btn-clear {
+    height: auto;
+    min-height: 36px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: #9aa4bb;
+    background: rgba(255,255,255,.06);
+    box-shadow: none;
+  }
+  .btn-clear:active { transform: scale(.96); background: rgba(255,107,107,.22); }
+
+  .history-list {
+    list-style: none;
+    margin: 0;
+    padding: 0 2px 0 0;
+    max-height: 290px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .history-list::-webkit-scrollbar { width: 6px; }
+  .history-list::-webkit-scrollbar-track { background: transparent; }
+  .history-list::-webkit-scrollbar-thumb {
+    background: rgba(255,255,255,.16);
+    border-radius: 3px;
+  }
+
+  .empty {
+    padding: 22px 10px;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #5d6a85;
+  }
+  .entry {
+    padding: 12px 12px 10px;
+    border-radius: 18px;
+    background: rgba(255,255,255,.05);
+    border: 1px solid rgba(255,255,255,.07);
+  }
+  .entry-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 2px;
+  }
+  .entry-expr {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    color: #8d97ad;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .entry-time { flex: none; font-size: 11px; color: #5d6a85; }
+  .entry-del {
+    flex: none;
+    height: 30px;
+    width: 30px;
+    padding: 0;
+    border-radius: 10px;
+    font-size: 12px;
+    color: #7b87a0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .entry-del:active { transform: scale(.92); background: rgba(255,107,107,.22); }
+
+  .entry-result {
+    display: block;
+    width: 100%;
+    height: auto;
+    padding: 6px 8px;
+    border-radius: 12px;
+    font-size: 25px;
+    font-weight: 300;
+    text-align: right;
+    letter-spacing: -.3px;
+    color: #ffd7a8;
+    background: transparent;
+    box-shadow: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .entry-result:active { transform: scale(.99); background: rgba(255,159,67,.18); }
+
+  .entry-comment-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .entry-comment {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,.09);
+    background: rgba(0,0,0,.28);
+    font: inherit;
+    font-size: 16px;
+    color: #cfd6e6;
+    outline: none;
+    touch-action: manipulation;
+    transition: border-color .15s, background .15s;
+  }
+  .entry-comment::placeholder { color: #6b7690; }
+  .entry-comment:focus {
+    border-color: rgba(255,159,67,.55);
+    background: rgba(0,0,0,.42);
+  }
+  .entry-mic {
+    flex: none;
+    height: 42px;
+    width: 42px;
+    padding: 0;
+    border-radius: 12px;
+    font-size: 17px;
+    color: #9aa4bb;
+    background: rgba(255,255,255,.06);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+  }
+  .entry-mic:active { transform: scale(.94); background: rgba(124,200,255,.22); }
+  .entry-mic.recording {
+    color: #fff;
+    background: linear-gradient(135deg, #ff5f6d, #ff9f43);
+    box-shadow: 0 0 0 0 rgba(255,95,109,.6);
+    animation: micPulse 1.4s infinite;
+  }
+  .entry-mic:disabled { opacity: .35; cursor: not-allowed; }
+  @keyframes micPulse {
+    0%   { box-shadow: 0 0 0 0 rgba(255,95,109,.55); }
+    70%  { box-shadow: 0 0 0 10px rgba(255,95,109,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,95,109,0); }
+  }
+
+  /* PWA: кнопка установки */
+  .install-btn {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    height: auto;
+    min-height: 40px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #fff;
+    background: linear-gradient(135deg, #ff9f43, #ff6b6b);
+    box-shadow: 0 8px 22px rgba(255,107,107,.4);
+    display: none;
+    z-index: 90;
+    align-items: center;
+    gap: 6px;
+  }
+  .install-btn.show { display: inline-flex; }
+  .install-btn:active { transform: scale(.95); }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(24px, env(safe-area-inset-bottom));
+    transform: translate(-50%, 20px);
+    max-width: min(340px, calc(100vw - 32px));
+    padding: 12px 18px;
+    border-radius: 14px;
+    background: rgba(20, 26, 40, .95);
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 12px 32px rgba(0,0,0,.5);
+    font-size: 13px;
+    line-height: 1.4;
+    color: #e8ecf5;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
+    z-index: 100;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* в установленном виде — прячем подсказку про клавиатуру */
+  body.standalone .hint { display: none; }
+
+  @media (max-height: 620px) {
+    button { height: 52px; font-size: 19px; }
+    .result { font-size: 34px; }
+    .entry-result { height: auto; font-size: 22px; }
+    .entry-del { height: 28px; width: 28px; font-size: 12px; }
+    .btn-clear { height: auto; min-height: 32px; font-size: 12px; }
+    .entry-mic { height: 38px; width: 38px; font-size: 16px; }
+  }
+  @media (max-width: 640px) {
+    body {
+      justify-content: flex-start;
+      gap: 14px;
+      padding-top: max(16px, env(safe-area-inset-top));
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
+    }
+    .calc { padding: 16px; border-radius: 24px; }
+    .keys { gap: 8px; }
+    button { height: 58px; font-size: 20px; border-radius: 16px; }
+    .result { font-size: 36px; }
+    .history { padding: 14px 16px; border-radius: 24px; }
+    .history-list { max-height: 45vh; }
+    .entry-del { height: 34px; width: 34px; font-size: 13px; }
+    .btn-clear { min-height: 40px; padding: 10px 18px; }
+    .entry-result { font-size: 23px; padding: 8px 10px; }
+    .entry-comment { padding: 11px 12px; }
+    .entry-mic { height: 46px; width: 46px; font-size: 18px; }
+    .hint { font-size: 11px; }
+  }
+  @media (orientation: landscape) and (max-height: 560px) {
+    body {
+      flex-direction: row;
+      align-items: flex-start;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-top: max(10px, env(safe-area-inset-top));
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+    }
+    .calc { width: min(340px, 46%); padding: 14px; }
+    .history { width: min(340px, 46%); padding: 12px 14px; }
+    .history-list { max-height: 48vh; }
+    .hint { display: none; }
+    button { height: 50px; font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<button class="install-btn" id="installBtn" type="button">📲 Установить</button>
+
+<div class="calc">
+  <div class="screen">
+    <div class="expression" id="expression"></div>
+    <div class="result" id="result">0</div>
+  </div>
+  <div class="keys">
+    <button class="func" type="button" data-action="clear">AC</button>
+    <button class="func" type="button" data-action="backspace">⌫</button>
+    <button class="func" type="button" data-action="percent">%</button>
+    <button class="op" type="button" data-op="div">÷</button>
+    <button type="button" data-num="7">7</button>
+    <button type="button" data-num="8">8</button>
+    <button type="button" data-num="9">9</button>
+    <button class="op" type="button" data-op="mul">×</button>
+    <button type="button" data-num="4">4</button>
+    <button type="button" data-num="5">5</button>
+    <button type="button" data-num="6">6</button>
+    <button class="op" type="button" data-op="sub">−</button>
+    <button type="button" data-num="1">1</button>
+    <button type="button" data-num="2">2</button>
+    <button type="button" data-num="3">3</button>
+    <button class="op" type="button" data-op="add">+</button>
+    <button class="func" type="button" data-action="sign">±</button>
+    <button type="button" data-num="0">0</button>
+    <button type="button" data-action="dot">.</button>
+    <button class="eq" type="button" data-action="equals">=</button>
+  </div>
+</div>
+
+<div class="history">
+  <div class="history-head">
+    <span class="history-title">История</span>
+    <button class="btn-clear" id="clearHistory" type="button">Очистить</button>
+  </div>
+  <ul class="history-list" id="historyList"></ul>
+</div>
+
+<div class="hint">Клавиатура: цифры, + − * /, Enter, Backspace, Esc. Клик по результату — вставить в калькулятор. 🎤 — голосовой комментарий</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= ОБЩЕЕ ================= */
+
+  const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  function haptic() {
+    if (!isTouch || !navigator.vibrate) return;
+    try { navigator.vibrate(6); } catch (err) {}
+  }
+  document.addEventListener('pointerdown', function (e) {
+    const btn = e.target.closest('button');
+    if (!btn || btn.disabled) return;
+    btn.classList.add('pressed');
+    haptic();
+  }, { passive: true });
+  function releasePressed(e) {
+    const btn = e.target.closest && e.target.closest('button');
+    if (btn) btn.classList.remove('pressed');
+  }
+  document.addEventListener('pointerup', releasePressed, { passive: true });
+  document.addEventListener('pointercancel', releasePressed, { passive: true });
+
+  /* ================= КАЛЬКУЛЯТОР ================= */
+
+  const resultEl = document.getElementById('result');
+  const exprEl = document.getElementById('expression');
+  const keysEl = document.querySelector('.keys');
+  const OPS = { add: '+', sub: '−', mul: '×', div: '÷' };
+
+  let current = '0', previous = null, operator = null, waiting = false, error = false;
+
+  function normalize(n) { if (!isFinite(n)) return null; return String(parseFloat(n.toPrecision(12))); }
+  function compute(a, b, op) {
+    switch (op) {
+      case 'add': return a + b;
+      case 'sub': return a - b;
+      case 'mul': return a * b;
+      case 'div': return b === 0 ? NaN : a / b;
+    }
+    return NaN;
+  }
+  function formatDisplay(raw) {
+    let s = String(raw);
+    if (/[eE]/.test(s)) return s.replace('e+', 'e');
+    const neg = s.charAt(0) === '-';
+    if (neg) s = s.slice(1);
+    const parts = s.split('.');
+    const intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    const decPart = parts.length > 1 ? '.' + parts[1] : '';
+    return (neg ? '-' : '') + intPart + decPart;
+  }
+  function updateDisplay() {
+    const text = error ? 'Ошибка' : formatDisplay(current);
+    resultEl.textContent = text;
+    resultEl.classList.toggle('error', error);
+    if (!error) {
+      const len = text.length;
+      resultEl.style.fontSize = len > 16 ? '22px' : len > 11 ? '28px' : '40px';
+    }
+  }
+  function resetAll() {
+    current = '0'; previous = null; operator = null; waiting = false; error = false;
+    exprEl.textContent = ''; updateDisplay();
+  }
+  function showError() { error = true; exprEl.textContent = ''; updateDisplay(); }
+  function clearExpressionIfIdle() { if (operator === null && previous === null) exprEl.textContent = ''; }
+
+  function inputDigit(d) {
+    if (error) resetAll();
+    clearExpressionIfIdle();
+    if (waiting) { current = d; waiting = false; }
+    else if (current === '0') { current = d; }
+    else if (current === '-0') { current = '-' + d; }
+    else if (current.replace(/[-.]/g, '').length < 12) { current += d; }
+    updateDisplay();
+  }
+  function inputDot() {
+    if (error) resetAll();
+    clearExpressionIfIdle();
+    if (waiting) { current = '0.'; waiting = false; }
+    else if (current.indexOf('.') === -1) { current += '.'; }
+    updateDisplay();
+  }
+  function chooseOperator(op) {
+    if (error) return;
+    if (operator !== null && !waiting) {
+      const res = normalize(compute(previous, Number(current), operator));
+      if (res === null) return showError();
+      previous = Number(res); current = res;
+    } else if (operator === null) {
+      previous = Number(current);
+    }
+    operator = op; waiting = true;
+    exprEl.textContent = formatDisplay(String(previous)) + ' ' + OPS[op];
+    updateDisplay();
+  }
+  function equals() {
+    if (error || operator === null) return;
+    const a = previous, b = Number(current);
+    const res = normalize(compute(a, b, operator));
+    if (res === null) return showError();
+    const exprText = formatDisplay(String(a)) + ' ' + OPS[operator] + ' ' + formatDisplay(String(b));
+    const resultText = formatDisplay(res);
+    exprEl.textContent = exprText + ' =';
+    current = res; previous = null; operator = null; waiting = false;
+    updateDisplay();
+    addHistory(exprText + ' =', resultText, res);
+  }
+  function backspace() {
+    if (error) return resetAll();
+    if (waiting) return;
+    current = current.slice(0, -1);
+    if (current === '' || current === '-') current = '0';
+    updateDisplay();
+  }
+  function toggleSign() {
+    if (error || current === '0') return;
+    current = current.charAt(0) === '-' ? current.slice(1) : '-' + current;
+    updateDisplay();
+  }
+  function percent() {
+    if (error) return;
+    const res = normalize(Number(current) / 100);
+    if (res === null) return showError();
+    current = res; waiting = false; updateDisplay();
+  }
+  function handleButton(btn) {
+    if (btn.dataset.num !== undefined) return inputDigit(btn.dataset.num);
+    if (btn.dataset.op) return chooseOperator(btn.dataset.op);
+    switch (btn.dataset.action) {
+      case 'clear':     return resetAll();
+      case 'backspace': return backspace();
+      case 'percent':   return percent();
+      case 'sign':      return toggleSign();
+      case 'equals':    return equals();
+      case 'dot':       return inputDot();
+    }
+  }
+  keysEl.addEventListener('click', function (e) {
+    const btn = e.target.closest('button');
+    if (btn) handleButton(btn);
+  });
+
+  /* ================= КЛАВИАТУРА ================= */
+
+  function flash(selector) {
+    const btn = document.querySelector(selector);
+    if (!btn) return;
+    btn.classList.add('pressed');
+    setTimeout(function () { btn.classList.remove('pressed'); }, 110);
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]')) {
+      if (e.key === 'Enter' || e.key === 'Escape') e.target.blur();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    let sel = null;
+    if (k >= '0' && k <= '9') { inputDigit(k); sel = '[data-num="' + k + '"]'; }
+    else if (k === '.' || k === ',') { inputDot(); sel = '[data-action="dot"]'; }
+    else if (k === '+') { chooseOperator('add'); sel = '[data-op="add"]'; }
+    else if (k === '-') { chooseOperator('sub'); sel = '[data-op="sub"]'; }
+    else if (k === '*' || k === 'x' || k === 'X') { chooseOperator('mul'); sel = '[data-op="mul"]'; }
+    else if (k === '/') { e.preventDefault(); chooseOperator('div'); sel = '[data-op="div"]'; }
+    else if (k === 'Enter' || k === '=') { e.preventDefault(); equals(); sel = '[data-action="equals"]'; }
+    else if (k === 'Backspace') { backspace(); sel = '[data-action="backspace"]'; }
+    else if (k === 'Escape' || k === 'Delete') { resetAll(); sel = '[data-action="clear"]'; }
+    else if (k === '%') { percent(); sel = '[data-action="percent"]'; }
+    if (sel) flash(sel);
+  });
+
+  /* ================= ИСТОРИЯ ================= */
+
+  const STORAGE_KEY = 'calc.history.v1';
+  const MAX_ITEMS = 50;
+  const historyListEl = document.getElementById('historyList');
+  const clearHistoryBtn = document.getElementById('clearHistory');
+  let history = loadHistory();
+  let saveTimer = null;
+
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      return arr.filter(function (it) {
+        return it && typeof it === 'object' && typeof it.expr === 'string' && typeof it.result === 'string';
+      });
+    } catch (err) { return []; }
+  }
+  function saveHistory() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(history)); } catch (err) {}
+  }
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveHistory, 250);
+  }
+  function makeId() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
+  function formatTime(ts) {
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return '';
+    const now = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    if (d.toDateString() === now.toDateString()) return hh + ':' + mm;
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    return dd + '.' + mo + ' ' + hh + ':' + mm;
+  }
+  function addHistory(expr, result, raw) {
+    history.unshift({ id: makeId(), expr: expr, result: result, raw: raw, comment: '', ts: Date.now() });
+    if (history.length > MAX_ITEMS) history.length = MAX_ITEMS;
+    saveHistory();
+    renderHistory();
+  }
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const speechSupported = !!SpeechRecognition;
+
+  function renderHistory() {
+    historyListEl.innerHTML = '';
+    if (!history.length) {
+      const empty = document.createElement('li');
+      empty.className = 'empty';
+      empty.textContent = 'Пока нет расчётов — посчитайте что-нибудь и нажмите «=»';
+      historyListEl.appendChild(empty);
+      clearHistoryBtn.hidden = true;
+      return;
+    }
+    clearHistoryBtn.hidden = false;
+    const frag = document.createDocumentFragment();
+    history.forEach(function (item) {
+      const li = document.createElement('li');
+      li.className = 'entry';
+      li.dataset.id = item.id;
+      const head = document.createElement('div');
+      head.className = 'entry-head';
+      const expr = document.createElement('span');
+      expr.className = 'entry-expr';
+      expr.textContent = item.expr;
+      expr.title = item.expr;
+      const time = document.createElement('span');
+      time.className = 'entry-time';
+      time.textContent = formatTime(item.ts);
+      const del = document.createElement('button');
+      del.className = 'entry-del';
+      del.type = 'button';
+      del.textContent = '✕';
+      del.title = 'Удалить запись';
+      del.setAttribute('aria-label', 'Удалить запись');
+      head.appendChild(expr); head.appendChild(time); head.appendChild(del);
+      const res = document.createElement('button');
+      res.className = 'entry-result';
+      res.type = 'button';
+      res.textContent = item.result;
+      res.title = 'Вставить результат в калькулятор';
+      const commentRow = document.createElement('div');
+      commentRow.className = 'entry-comment-row';
+      const comment = document.createElement('input');
+      comment.className = 'entry-comment';
+      comment.type = 'text';
+      comment.placeholder = 'Добавить комментарий…';
+      comment.maxLength = 120;
+      comment.value = item.comment || '';
+      comment.autocomplete = 'off';
+      comment.enterKeyHint = 'done';
+      const mic = document.createElement('button');
+      mic.className = 'entry-mic';
+      mic.type = 'button';
+      mic.textContent = '🎤';
+      mic.title = 'Голосовой ввод комментария';
+      mic.setAttribute('aria-label', 'Голосовой ввод комментария');
+      mic.setAttribute('aria-pressed', 'false');
+      if (!speechSupported) {
+        mic.disabled = true;
+        mic.title = 'Голосовой ввод не поддерживается этим браузером';
+      }
+      commentRow.appendChild(comment);
+      commentRow.appendChild(mic);
+      li.appendChild(head); li.appendChild(res); li.appendChild(commentRow);
+      frag.appendChild(li);
+    });
+    historyListEl.appendChild(frag);
+  }
+
+  function findEntry(el) {
+    const li = el.closest('.entry');
+    if (!li) return null;
+    const id = li.dataset.id;
+    return history.find(function (h) { return h.id === id; }) || null;
+  }
+
+  historyListEl.addEventListener('click', function (e) {
+    const micBtn = e.target.closest('.entry-mic');
+    if (micBtn) { toggleVoice(micBtn); return; }
+    const delBtn = e.target.closest('.entry-del');
+    if (delBtn) {
+      const item = findEntry(delBtn);
+      if (!item) return;
+      history = history.filter(function (h) { return h.id !== item.id; });
+      saveHistory();
+      renderHistory();
+      return;
+    }
+    const resBtn = e.target.closest('.entry-result');
+    if (resBtn) {
+      const item = findEntry(resBtn);
+      if (item) reuseResult(item.raw != null ? String(item.raw) : item.result.replace(/\s/g, ''));
+    }
+  });
+  historyListEl.addEventListener('input', function (e) {
+    const input = e.target.closest('.entry-comment');
+    if (!input) return;
+    const item = findEntry(input);
+    if (!item) return;
+    item.comment = input.value;
+    scheduleSave();
+  });
+  clearHistoryBtn.addEventListener('click', function () {
+    if (!history.length) return;
+    if (!confirm('Очистить всю историю расчётов?')) return;
+    history = [];
+    saveHistory();
+    renderHistory();
+  });
+  function reuseResult(raw) {
+    const num = Number(raw);
+    if (!isFinite(num)) return;
+    error = false; previous = null; operator = null; waiting = false;
+    current = normalize(num) || '0';
+    exprEl.textContent = 'значение из истории';
+    updateDisplay();
+    haptic();
+  }
+
+  /* ================= ГОЛОСОВОЙ ВВОД ================= */
+
+  let activeRecognition = null;
+  let activeMicBtn = null;
+
+  function stopVoice() {
+    if (activeRecognition) { try { activeRecognition.stop(); } catch (err) {} }
+  }
+  function cleanupVoice() {
+    if (activeMicBtn) {
+      activeMicBtn.classList.remove('recording');
+      activeMicBtn.setAttribute('aria-pressed', 'false');
+      activeMicBtn.textContent = '🎤';
+    }
+    activeRecognition = null;
+    activeMicBtn = null;
+  }
+  function toggleVoice(micBtn) {
+    if (!speechSupported) return;
+    if (activeRecognition && activeMicBtn === micBtn) { stopVoice(); return; }
+    if (activeRecognition) stopVoice();
+    const li = micBtn.closest('.entry');
+    const input = li ? li.querySelector('.entry-comment') : null;
+    if (!input) return;
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'ru-RU';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
+    const baseText = input.value.trim();
+    let finalText = '';
+    let hadError = false;
+    recognition.onstart = function () {
+      activeRecognition = recognition;
+      activeMicBtn = micBtn;
+      micBtn.classList.add('recording');
+      micBtn.setAttribute('aria-pressed', 'true');
+      micBtn.textContent = '⏹';
+      haptic();
+    };
+    recognition.onresult = function (event) {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalText += transcript;
+        else interim += transcript;
+      }
+      const combined = (baseText ? baseText + ' ' : '') + finalText + interim;
+      input.value = combined.slice(0, 120);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    recognition.onerror = function (event) {
+      hadError = true;
+      const map = {
+        'not-allowed': 'Доступ к микрофону запрещён',
+        'service-not-allowed': 'Сервис распознавания недоступен',
+        'no-speech': 'Речь не распознана',
+        'audio-capture': 'Микрофон не найден',
+        'network': 'Нет сети для распознавания',
+        'aborted': ''
+      };
+      const msg = map[event.error] || 'Ошибка голосового ввода';
+      if (msg) showToast(msg);
+    };
+    recognition.onend = function () {
+      if (finalText) {
+        input.value = ((baseText ? baseText + ' ' : '') + finalText).trim().slice(0, 120);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      cleanupVoice();
+      if (!hadError) haptic();
+    };
+    try { recognition.start(); }
+    catch (err) { cleanupVoice(); showToast('Не удалось запустить микрофон'); }
+  }
+
+  /* ---------- тост ---------- */
+
+  let toastEl = null;
+  let toastTimer = null;
+  function showToast(message) {
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.className = 'toast';
+      toastEl.setAttribute('role', 'status');
+      toastEl.setAttribute('aria-live', 'polite');
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = message;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2600);
+  }
+
+  /* ================= PWA: установка + офлайн ================= */
+
+  const installBtn = document.getElementById('installBtn');
+  const isStandalone =
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    window.navigator.standalone === true;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+
+  if (isStandalone) document.body.classList.add('standalone');
+
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    installBtn.textContent = '📲 Установить';
+    installBtn.classList.add('show');
+  });
+
+  installBtn.addEventListener('click', function () {
+    if (deferredPrompt) {
+      try {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.finally(function () {
+          deferredPrompt = null;
+          installBtn.classList.remove('show');
+        });
+      } catch (err) {
+        deferredPrompt = null;
+        installBtn.classList.remove('show');
+      }
+    } else if (isIOS) {
+      showToast('Нажмите «Поделиться» → «На экран „Домой“»');
+    }
+  });
+
+  window.addEventListener('appinstalled', function () {
+    deferredPrompt = null;
+    installBtn.classList.remove('show');
+    showToast('Приложение установлено 🎉');
+  });
+
+  // iOS Safari не умеет beforeinstallprompt — покажем кнопку с инструкцией
+  if (isIOS && !isStandalone) {
+    installBtn.textContent = '📲 На главный экран';
+    installBtn.classList.add('show');
+  }
+
+  // Service Worker
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+
+  /* ================= СТАРТ ================= */
+
+  renderHistory();
+  updateDisplay();
+})();
+</script>
+</body>
+</html>
